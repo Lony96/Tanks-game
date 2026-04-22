@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Tanks Tactical</title>
+
+<link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiVGFua3MgVGFjdGljYWwiLCJzaG9ydF9uYW1lIjoiVGFua3MiLCJkaXNwbGF5Ijoic3RhbmRhbG9uZSIsIm9yaWVudGF0aW9uIjoibGFuZHNjYXBlIiwiYmFja2dyb3VuZF9jb2xvciI6IiMxMTExMTEiLCJ0aGVtZV9jb2xvciI6IiMxMTEiLCJpY29ucyI6W119">
+
+<style>
+  body {
+    background: #000;
+    color: #fff;
+    font-family: sans-serif;
+    margin: 0;
+    padding: 0;
+    touch-action: none;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  
+  /* Fullscreen Canvas */
+  #gameCanvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+  }
+
+  /* UI Overlay */
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 2;
+    pointer-events: none; /* Let touches pass through to canvas if needed */
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .top-bar {
+    pointer-events: auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 20px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+    font-size: 1.1rem;
+    font-weight: bold;
+    text-shadow: 1px 1px 2px #000;
+  }
+
+  .bottom-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 15px 30px;
+    padding-bottom: max(15px, env(safe-area-inset-bottom));
+  }
+
+  /* Re-enable pointer events for buttons */
+  .dpad-container, .action-container {
+    pointer-events: auto;
+    background: rgba(0,0,0,0.4);
+    padding: 10px;
+    border-radius: 12px;
+    backdrop-filter: blur(4px);
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 50px);
+    grid-template-rows: repeat(3, 50px);
+    gap: 8px;
+  }
+
+  .action-container {
+    display: flex;
+    gap: 15px;
+  }
+
+  .wep-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 80px);
+    gap: 8px;
+  }
+
+  button {
+    background: linear-gradient(to bottom, rgba(85,85,85,0.9), rgba(51,51,51,0.9));
+    color: white;
+    border: 1px solid #111;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: bold;
+    box-shadow: 0 4px 0 rgba(17,17,17,0.9);
+    transition: transform 0.05s, box-shadow 0.05s;
+    text-shadow: 1px 1px 2px #000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+  }
+  
+  button:active {
+    transform: translateY(4px);
+    box-shadow: 0 0px 0 rgba(17,17,17,0.9);
+  }
+
+  .fire-btn {
+    width: 80px;
+    background: linear-gradient(to bottom, #e53935, #b71c1c);
+    box-shadow: 0 4px 0 #7f0000;
+    font-size: 1.2rem;
+  }
+  .fire-btn:active { box-shadow: 0 0 0 #7f0000; }
+
+  .weapon-btn { font-size: 0.75rem; padding: 12px 4px; }
+  .count {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    color: #ffeb3b;
+    font-size: 0.8rem;
+  }
+
+  .active-wep {
+    background: linear-gradient(to bottom, #4CAF50, #2E7D32);
+    box-shadow: 0 4px 0 #1B5E20;
+    border: 2px solid #cddc39;
+  }
+
+  .reset-btn {
+    background: #444;
+    padding: 6px 15px;
+    border-radius: 6px;
+    border: none;
+    pointer-events: auto;
+  }
+
+  .blue-text { color: #64b5f6; }
+  .red-text { color: #e57373; }
+  .hidden { visibility: hidden; }
+
+  /* Start Screen Overlay */
+  #startScreen {
+    position: absolute;
+    top: 0; left: 0; width: 100vw; height: 100vh;
+    background: #111;
+    z-index: 999;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+  }
+  #startBtn {
+    padding: 20px 40px;
+    font-size: 2rem;
+    background: #4CAF50;
+    box-shadow: 0 6px 0 #1B5E20;
+    border-radius: 12px;
+  }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h1 style="color:white; margin-bottom: 30px;">TANKS TACTICAL</h1>
+  <button id="startBtn">TAP TO START</button>
+  <p style="color:#888; margin-top: 20px;">(Enables Fullscreen & Landscape)</p>
+</div>
+
+<canvas id="gameCanvas" width="800" height="600"></canvas>
+
+<div id="ui-layer">
+  <div class="top-bar">
+    <div id="turnIndicator" class="blue-text">Blue Turn</div>
+    <div>Turn <span id="tc">1</span></div>
+    <button class="reset-btn" onclick="initGame()">RESET</button>
+  </div>
+
+  <div class="bottom-controls">
+    <div class="dpad-container">
+      <div class="dpad">
+        <div class="hidden"></div>
+        <button id="btnUp">&#9650;</button>
+        <div class="hidden"></div>
+        <button id="btnLeft">&#9664;</button>
+        <button id="btnDown">&#9660;</button>
+        <button id="btnRight">&#9654;</button>
+        <button id="moveL">ML</button>
+        <div class="hidden"></div>
+        <button id="moveR">MR</button>
+      </div>
+    </div>
+
+    <div class="action-container">
+      <div class="wep-grid">
+        <button id="wep0" class="weapon-btn active-wep" onclick="setWep(0)">SHELL</button>
+        <button id="wep1" class="weapon-btn" onclick="setWep(1)">CLUSTER <span id="c1" class="count">2</span></button>
+        <button id="wep3" class="weapon-btn" onclick="setWep(3)">GRENADE <span id="c3" class="count">3</span></button>
+        <button id="wep4" class="weapon-btn" onclick="setWep(4)">SNIPER <span id="c4" class="count">2</span></button>
+        <button id="wep2" class="weapon-btn" onclick="setWep(2)" style="display:none">NAPALM <span id="c2" class="count">0</span></button>
+        <button id="wep5" class="weapon-btn" onclick="setWep(5)" style="display:none">AIRSTRIKE <span id="c5" class="count">0</span></button>
+      </div>
+      <button id="btnFire" class="fire-btn">FIRE!</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- FULLSCREEN & ORIENTATION LOCK ---
+document.getElementById('startBtn').addEventListener('click', async () => {
+    try {
+        if (document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+            await screen.orientation.lock('landscape');
+        }
+    } catch (e) {
+        console.warn("Fullscreen/Orientation lock failed. Browser might not support it or requires HTTPS.", e);
+    }
+    document.getElementById('startScreen').style.display = 'none';
+    initGame();
+});
+
+// --- GAME LOGIC ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const WIDTH = 800, HEIGHT = 600, GRAVITY = 0.15;
+let terrain = [], tanks = [], currentTurnIndex = 0, bullets = [], particles = [], effects = [], drops = [], messages = [], gameOver = false, selectedWep = 0, totalTurns = 1;
+
+const inputs = { up: false, down: false, left: false, right: false, mL: false, mR: false };
+
+function bind(id, key) {
+    const el = document.getElementById(id);
+    const press = (e) => { e.preventDefault(); inputs[key] = true; };
+    const release = (e) => { e.preventDefault(); inputs[key] = false; };
+    el.addEventListener('mousedown', press);
+    el.addEventListener('mouseup', release);
+    el.addEventListener('mouseleave', release);
+    el.addEventListener('touchstart', press);
+    el.addEventListener('touchend', release);
+}
+
+bind('btnUp', 'up'); bind('btnDown', 'down'); bind('btnLeft', 'left'); bind('btnRight', 'right'); bind('moveL', 'mL'); bind('moveR', 'mR');
+document.getElementById('btnFire').addEventListener('click', fire);
+
+function setWep(i) {
+    selectedWep = i;
+    for (let j = 0; j < 6; j++) {
+        const b = document.getElementById('wep' + j);
+        if (b) b.classList.toggle('active-wep', i === j);
+    }
+}
+
+class Tank {
+    constructor(x, color, name) {
+        this.x = x; this.y = 0; this.color = color; this.name = name;
+        this.hp = 100; this.fuel = 100; this.angle = name === 'Blue' ? 45 : 135; this.power = 12;
+        this.ammo = [Infinity, 2, 0, 3, 2, 0];
+    }
+    draw() {
+        if (this.hp <= 0) return;
+        let tx = Math.floor(this.x);
+        this.y = terrain[tx];
+        
+        if (bullets.length === 0 && tanks[currentTurnIndex] === this) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.setLineDash([5, 5]);
+            ctx.beginPath(); ctx.arc(this.x, this.y - 8, this.power * 5, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(this.x, this.y - 8);
+            ctx.lineTo(this.x + Math.cos(this.angle * Math.PI / 180) * this.power * 5, (this.y - 8) - Math.sin(this.angle * Math.PI / 180) * this.power * 5);
+            ctx.stroke(); ctx.setLineDash([]);
+        }
+        
+        ctx.fillStyle = this.color; ctx.fillRect(this.x - 15, this.y - 8, 30, 8);
+        ctx.beginPath(); ctx.arc(this.x, this.y - 8, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = this.color; ctx.lineWidth = 3; ctx.beginPath();
+        ctx.moveTo(this.x, this.y - 8);
+        ctx.lineTo(this.x + Math.cos(this.angle * Math.PI / 180) * 15, this.y - 8 - Math.sin(this.angle * Math.PI / 180) * 15); ctx.stroke();
+        
+        ctx.fillStyle = 'red'; ctx.fillRect(this.x - 15, this.y - 22, 30, 3);
+        ctx.fillStyle = '#0f0'; ctx.fillRect(this.x - 15, this.y - 22, 30 * (this.hp / 100), 3);
+    }
+}
+
+class Bullet {
+    constructor(x, y, a, p, type, isChild = false, vx = null, vy = null) {
+        this.x = x; this.y = y; this.type = type; this.isChild = isChild; this.history = [];
+        const r = a * Math.PI / 180;
+        this.vx = vx !== null ? vx : Math.cos(r) * p;
+        this.vy = vy !== null ? vy : -Math.sin(r) * p;
+        this.active = true;
+        this.life = (type === 3) ? 120 : (type === 2 && !isChild ? 45 : (type === 5 && !isChild ? 20 : 0));
+    }
+    update() {
+        if (this.type === 4) this.history.push({ x: this.x, y: this.y });
+        if (this.type === 2 && !this.isChild && this.vy > 1) this.explode();
+        if (this.type === 5 && !this.isChild && this.y >= terrain[Math.floor(this.x)] - 2) {
+            this.vx = 0; this.vy = 0; this.life--;
+            if (this.life <= 0) this.explode(); return;
+        }
+        
+        this.vy += GRAVITY; this.x += this.vx; this.y += this.vy;
+        if (this.x < 0 || this.x > WIDTH) { this.vx *= -0.8; this.x = this.x < 0 ? 0 : WIDTH - 1; }
+        
+        let tx = Math.floor(this.x);
+        if (tx >= 0 && tx < WIDTH && this.y >= terrain[tx]) {
+            if (this.type === 3 && this.life > 0) {
+                this.y = terrain[tx] - 1; this.vy *= -0.5; this.vx *= 0.6;
+            } else this.explode();
+        }
+        if (this.type === 3) this.life--;
+    }
+    draw() {
+        if (this.type === 4) {
+            ctx.strokeStyle = 'white'; ctx.lineWidth = 2; ctx.beginPath();
+            this.history.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+            ctx.stroke(); ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(this.x, this.y, 2, 0, Math.PI * 2); ctx.fill(); return;
+        }
+        ctx.fillStyle = this.type === 5 && !this.isChild ? '#ff0' : (this.type === 2 ? '#f80' : '#fff');
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.type === 5 && this.isChild ? 8 : 4, 0, Math.PI * 2); ctx.fill();
+    }
+    explode() {
+        this.active = false;
+        let r = 30;
+        if (this.type === 1) for (let i = 0; i < 5; i++) bullets.push(new Bullet(this.x, this.y - 5, 0, 0, 1, true, Math.random() * 4 - 2, -Math.random() * 3));
+        if (this.type === 2 && !this.isChild) for (let i = 0; i < 12; i++) bullets.push(new Bullet(this.x, this.y, 0, 0, 2, true, this.vx * 0.4 + Math.random() - 0.5, Math.random()));
+        if (this.type === 5 && !this.isChild) {
+            for (let i = 0; i < 3; i++) bullets.push(new Bullet(this.x + (i - 1) * 40, -100, 0, 0, 5, true, 0, 5)); return;
+        }
+        r = (this.type === 4 ? 15 : (this.type === 3 ? 50 : (this.type === 5 ? 45 : 30)));
+        fxBlast(this.x, this.y, r);
+        for (let i = -r; i <= r; i++) {
+            let cx = Math.floor(this.x + i);
+            if (cx >= 0 && cx < WIDTH) terrain[cx] = Math.min(HEIGHT, Math.max(terrain[cx], this.y + Math.sqrt(r * r - i * i)));
+        }
+        tanks.forEach(t => {
+            let d = Math.sqrt((t.x - this.x) ** 2 + (t.y - this.y) ** 2);
+            if (d < r + 10) t.hp -= (this.type === 4 ? 65 : 40) * (1 - d / (r + 10));
+        });
+    }
+}
+
+function fxBlast(x, y, r) {
+    effects.push({ x, y, r: r * 1.5, life: 15 });
+    for (let i = 0; i < 15; i++) particles.push({ x, y, vx: Math.random() * 6 - 3, vy: Math.random() * 6 - 3, life: 20 });
+}
+
+function fire() {
+    const t = tanks[currentTurnIndex];
+    if (bullets.length > 0 || t.ammo[selectedWep] <= 0) return;
+    t.ammo[selectedWep]--;
+    bullets = [new Bullet(t.x, t.y - 10, t.angle, selectedWep === 4 ? t.power * 3 : t.power, selectedWep)];
+    updateUI();
+}
+
+function spawnDrop() { drops.push({ x: Math.random() * 600 + 100, y: -20, type: 'ammo' }); }
+
+function nextTurn() {
+    bullets = []; totalTurns++;
+    if (totalTurns === 6) { spawnDrop(); spawnDrop(); } else if (totalTurns % 4 === 0) spawnDrop();
+    currentTurnIndex = (currentTurnIndex + 1) % 2;
+    tanks[currentTurnIndex].fuel = 100;
+    setWep(0); updateUI();
+}
+
+function updateUI() {
+    const t = tanks[currentTurnIndex];
+    document.getElementById('turnIndicator').textContent = t.name + ' Turn';
+    document.getElementById('turnIndicator').className = t.name.toLowerCase() + '-text';
+    document.getElementById('tc').textContent = totalTurns;
+    for (let i = 1; i < 6; i++) if (document.getElementById('c' + i)) document.getElementById('c' + i).textContent = t.ammo[i];
+}
+
+function initGame() {
+    terrain = [];
+    for (let x = 0; x < WIDTH; x++) terrain.push(HEIGHT - 150 + Math.sin(x / 50) * 30 + Math.sin(x / 20) * 10);
+    tanks = [new Tank(100, '#44aaff', 'Blue'), new Tank(700, '#ff4444', 'Red')];
+    bullets = []; drops = []; particles = []; effects = []; totalTurns = 1; currentTurnIndex = 0; gameOver = false;
+    setWep(0); updateUI();
+}
+
+function gameLoop() {
+    let bg = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+    bg.addColorStop(0, '#0f0c29'); bg.addColorStop(0.5, '#302b63'); bg.addColorStop(1, '#24243e');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    
+    if (bullets.length === 0) {
+        const t = tanks[currentTurnIndex];
+        if (inputs.left) t.angle += 1;
+        if (inputs.right) t.angle -= 1;
+        if (inputs.up) t.power = Math.min(25, t.power + 0.2);
+        if (inputs.down) t.power = Math.max(1, t.power - 0.2);
+        if (t.fuel > 0) {
+            if (inputs.mL) { t.x = Math.max(20, t.x - 1.5); t.fuel--; }
+            if (inputs.mR) { t.x = Math.min(780, t.x + 1.5); t.fuel--; }
+        }
+    } else if (!bullets.some(b => b.active)) nextTurn();
+    
+    ctx.fillStyle = '#388e3c'; ctx.beginPath(); ctx.moveTo(0, HEIGHT);
+    for (let x = 0; x < WIDTH; x++) ctx.lineTo(x, terrain[x]);
+    ctx.lineTo(WIDTH, HEIGHT); ctx.fill();
+    
+    drops.forEach(d => {
+        d.y = Math.min(d.y + 2, terrain[Math.floor(d.x)] - 10);
+        ctx.fillStyle = '#f0f'; ctx.fillRect(d.x - 10, d.y - 10, 20, 20);
+        tanks.forEach(t => {
+            if (Math.abs(t.x - d.x) < 20 && Math.abs(t.y - d.y) < 20) {
+                for (let k = 1; k < 6; k++) { t.ammo[k] += 2; document.getElementById('wep' + k).style.display = 'block'; }
+                drops.splice(drops.indexOf(d), 1); updateUI();
+            }
+        });
+    });
+    
+    effects.forEach((e, i) => {
+        e.life--; ctx.strokeStyle = 'rgba(255,255,255,' + e.life / 15 + ')';
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1 - e.life / 15), 0, Math.PI * 2); ctx.stroke();
+        if (e.life <= 0) effects.splice(i, 1);
+    });
+    
+    particles.forEach((p, i) => {
+        p.x += p.vx; p.y += p.vy; p.life--; ctx.fillStyle = 'orange'; ctx.fillRect(p.x, p.y, 2, 2);
+        if (p.life <= 0) particles.splice(i, 1);
+    });
+    
+    tanks.forEach(t => { t.draw(); if (t.hp <= 0) gameOver = true; });
+    bullets.forEach(b => { if (b.active) { b.update(); b.draw(); } });
+    
+    if (!gameOver) requestAnimationFrame(gameLoop);
+    else showMsg('GAME OVER', '#fff');
+}
+
+function showMsg(m, c) {
+    ctx.fillStyle = c; ctx.font = 'bold 40px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(m, WIDTH / 2, HEIGHT / 2);
+}
+
+// Don't auto-init visually until start is pressed, but let logic be ready.
+gameLoop(); 
+</script>
+</body>
+</html>
